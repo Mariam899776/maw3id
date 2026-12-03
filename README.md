@@ -87,3 +87,14 @@ tests/
 - **Rate limiting**: حماية تسجيل الدخول (10 محاولات/10 دقائق) وإنشاء الحجوزات (20/10 دقائق) لكل IP.
 - **فصل المنطق عن الإطار**: توليد المواعيد دوال نقية في `slots.js` مختبرة بدون سيرفر.
 - **التحقق مرتين**: في الواجهة (تجربة المستخدم) وفي الـ API (الأمان الحقيقي).
+
+## AI booking assistant
+
+A chat widget ("مساعد الحجز") on the public pages books appointments from Egyptian-Arabic text
+(e.g. «عايزة كشف بكرة بعد العصر»). It works in two modes through `POST /api/assistant`:
+
+- Without a key: a built-in rule-based Arabic parser (no cost, no external calls).
+- With `GEMINI_API_KEY` set (free Google AI Studio key): Gemini function calling over the same
+  slot and booking functions. Optional `GEMINI_MODEL` (default `gemini-2.5-flash`).
+
+Both modes book only through the same transaction as the website form, so double-booking is impossible.

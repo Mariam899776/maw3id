@@ -4,38 +4,51 @@ import { api } from '../api.js';
 const STATUS_AR = { pending: 'انتظار', confirmed: 'مؤكد', completed: 'تمت', cancelled: 'ملغي', no_show: 'لم يحضر' };
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+const TABS = [
+  ['dash', 'لوحة التحكم'], ['bookings', 'كل المواعيد'], ['services', 'الخدمات'], ['staff', 'الفريق'],
+  ['days', 'الإجازات'], ['settings', 'الإعدادات'],
+];
+
 export default function Admin() {
   const [token, setToken] = useState(sessionStorage.getItem('mw_token') || '');
-  const [tab, setTab] = useState('today');
+  const [tab, setTab] = useState('dash');
   const [error, setError] = useState('');
 
   function onLogin(t) {
     sessionStorage.setItem('mw_token', t);
     setToken(t);
   }
+  function logout() {
+    sessionStorage.removeItem('mw_token');
+    setToken('');
+  }
 
   if (!token) return <Login onLogin={onLogin} />;
 
   return (
-    <div className="card wide">
-      <div className="admin-head">
-        <h2>لوحة الإدارة</h2>
-        <button className="btn" onClick={() => { sessionStorage.removeItem('mw_token'); setToken(''); }}>خروج</button>
-      </div>
-      {error && <p className="error" onClick={() => setError('')}>{error}</p>}
-      <div className="tabs">
-        {[['today', 'اليوم'], ['bookings', 'كل المواعيد'], ['services', 'الخدمات'], ['staff', 'الفريق'],
-          ['days', 'الإجازات'], ['stats', 'إحصائيات'], ['settings', 'الإعدادات']].map(([k, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </div>
-      {tab === 'today' && <Today token={token} onError={setError} />}
-      {tab === 'bookings' && <Bookings token={token} onError={setError} />}
-      {tab === 'services' && <Services token={token} onError={setError} />}
-      {tab === 'staff' && <Staff token={token} onError={setError} />}
-      {tab === 'days' && <Days token={token} onError={setError} />}
-      {tab === 'stats' && <Stats token={token} onError={setError} />}
-      {tab === 'settings' && <Settings token={token} onError={setError} />}
+    <div className="admin">
+      <aside className="side">
+        <div className="side-brand">موعد<small>لوحة الإدارة</small></div>
+        <nav>
+          {TABS.map(([k, label]) => (
+            <button key={k} className={tab === k ? 'active' : ''} onClick={() => { setTab(k); setError(''); }}>{label}</button>
+          ))}
+        </nav>
+        <div className="side-foot">
+          <a href="#/">فتح الموقع</a>
+          <button onClick={logout}>تسجيل الخروج</button>
+        </div>
+      </aside>
+      <section className="panel">
+        <h2 className="panel-title">{TABS.find((t) => t[0] === tab)[1]}</h2>
+        {error && <p className="error" onClick={() => setError('')}>{error}</p>}
+        {tab === 'dash' && <Dashboard token={token} onError={setError} />}
+        {tab === 'bookings' && <Bookings token={token} onError={setError} />}
+        {tab === 'services' && <Services token={token} onError={setError} />}
+        {tab === 'staff' && <Staff token={token} onError={setError} />}
+        {tab === 'days' && <Days token={token} onError={setError} />}
+        {tab === 'settings' && <Settings token={token} onError={setError} />}
+      </section>
     </div>
   );
 }
@@ -55,7 +68,7 @@ function Login({ onLogin }) {
     }
   }
   return (
-    <div className="card">
+    <div className="card login">
       <h2>دخول الإدارة</h2>
       <form onSubmit={submit}>
         <label>اسم المستخدم
@@ -93,23 +106,78 @@ function BookingRow({ b, onStatus }) {
   );
 }
 
-function Today({ token, onError }) {
+function Dashboard({ token, onError }) {
   const [data, setData] = useState(null);
   const load = () => api.summary(token).then(setData).catch((e) => onError(e.message));
   useEffect(() => { load(); }, []);
-  if (!data) return <p>جاري التحميل…</p>;
+  if (!data) return <p className="muted">جاري التحميل…</p>;
+
+  const total = Object.values(data.byStatus).reduce((a, b) => a + b, 0);
+  const cancelled = data.byStatus.cancelled || 0;
+  const revenue = data.last14.reduce((a, d) => a + (d.revenue || 0), 0);
+  const max = Math.max(1, ...data.last14.map((d) => d.n));
+  const stats = [
+    ['مواعيد اليوم', data.today.length, ''],
+    ['حجوزات قادمة', data.upcoming, ''],
+    ['إيراد آخر ١٤ يوم', Math.round(revenue).toLocaleString('en-US'), 'ج.م'],
+    ['نسبة الإلغاء', total ? `${Math.round((cancelled / total) * 100)}%` : '0%', `من ${total} حجز`],
+  ];
+  const statusOrder = ['pending', 'confirmed', 'completed', 'no_show', 'cancelled'];
+
   return (
     <>
-      <p>مواعيد اليوم: <strong>{data.today.length}</strong> · القادمة إجمالاً: <strong>{data.upcoming}</strong></p>
-      <table className="table">
-        <thead><tr><th>الساعة</th><th>العميل</th><th>الخدمة</th><th>المختص</th><th>الحالة</th><th>إجراء</th></tr></thead>
-        <tbody>
-          {data.today.map((b) => (
-            <BookingRow key={b.id} b={b} onStatus={async (id, status) => { await api.setStatus(token, id, status); load(); }} />
-          ))}
-          {data.today.length === 0 && <tr><td colSpan={6}>مفيش مواعيد النهاردة</td></tr>}
-        </tbody>
-      </table>
+      <div className="stat-grid">
+        {stats.map(([label, value, unit]) => (
+          <div className="stat" key={label}>
+            <span className="stat-label">{label}</span>
+            <strong className="stat-value">{value}</strong>
+            <span className="stat-unit">{unit}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="dash-row">
+        <div className="box">
+          <h3>الحجوزات آخر ١٤ يوم</h3>
+          {data.last14.length === 0 ? <p className="muted">لسه مفيش حجوزات</p> : (
+            <div className="chart">
+              {data.last14.map((d) => (
+                <div key={d.date} className="col" title={`${d.date}: ${d.n} حجز، ${Math.round(d.revenue || 0)} ج.م`}>
+                  <span className="col-n">{d.n}</span>
+                  <div className="col-bar" style={{ height: `${Math.max(6, (d.n / max) * 100)}%` }} />
+                  <span className="col-d">{d.date.slice(8)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="box">
+          <h3>حسب الحالة</h3>
+          <ul className="status-list">
+            {statusOrder.map((k) => (
+              <li key={k}>
+                <span className={`badge ${k}`}>{STATUS_AR[k]}</span>
+                <strong>{data.byStatus[k] || 0}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <div className="box">
+        <h3>مواعيد اليوم</h3>
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>الساعة</th><th>العميل</th><th>الخدمة</th><th>المختص</th><th>الحالة</th><th>إجراء</th></tr></thead>
+            <tbody>
+              {data.today.map((b) => (
+                <BookingRow key={b.id} b={b} onStatus={async (id, status) => { await api.setStatus(token, id, status); load(); }} />
+              ))}
+              {data.today.length === 0 && <tr><td colSpan={6} className="muted">مفيش مواعيد النهاردة</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </>
   );
 }
@@ -255,32 +323,6 @@ function Days({ token, onError }) {
             <button className="danger" onClick={async () => { await api.removeBlockedDay(token, r.date); load(); }}>فتح</button>
           </li>
         ))}
-      </ul>
-    </>
-  );
-}
-
-function Stats({ token, onError }) {
-  const [data, setData] = useState(null);
-  useEffect(() => { api.summary(token).then(setData).catch((e) => onError(e.message)); }, []);
-  if (!data) return <p>جاري التحميل…</p>;
-  const max = Math.max(1, ...data.last14.map((d) => d.n));
-  return (
-    <>
-      <h3>آخر ١٤ يوم</h3>
-      <div className="bars">
-        {data.last14.map((d) => (
-          <div key={d.date} className="bar-row">
-            <span className="bar-label">{d.date.slice(5)}</span>
-            <div className="bar" style={{ width: `${(d.n / max) * 100}%` }}>{d.n}</div>
-            <span className="bar-rev">{Math.round(d.revenue || 0)} ج.م</span>
-          </div>
-        ))}
-        {data.last14.length === 0 && <p>لسه مفيش حجوزات</p>}
-      </div>
-      <h3>حسب الحالة</h3>
-      <ul className="list">
-        {Object.entries(data.byStatus).map(([k, v]) => <li key={k}>{STATUS_AR[k] || k}: <strong>{v}</strong></li>)}
       </ul>
     </>
   );

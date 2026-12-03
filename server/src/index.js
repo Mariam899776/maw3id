@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { initDb } from './db.js';
 import { publicRoutes } from './routes-public.js';
 import { adminRoutes } from './routes-admin.js';
+import { assistantRoutes } from './assistant.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -23,6 +24,7 @@ export async function createApp(dbUrl = process.env.DATABASE_URL) {
 
   app.use('/api', publicRoutes(db));
   app.use('/api/admin', adminRoutes(db));
+  app.use('/api/assistant', assistantRoutes(db));
 
   // Production (non-Vercel): serve the built React app
   const dist = path.join(__dirname, '..', '..', 'dist');

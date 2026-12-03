@@ -46,43 +46,11 @@ export function publicRoutes(db) {
   }));
 
   r.post('/bookings', bookingLimiter, h(async (req, res) => {
-    const { service_id, staff_id, date, time, name, phone, notes } = req.body || {};
-    const cleanName = String(name || '').trim();
-    const cleanPhone = String(phone || '').replace(/[\s-]/g, '');
-    if (cleanName.length < 2 || cleanName.length > 80) return res.status(400).json({ error: 'bad_name' });
-    if (!/^\+?\d{8,15}$/.test(cleanPhone)) return res.status(400).json({ error: 'bad_phone' });
-    if (!isValidDate(date || '') || !/^\d{2}:\d{2}$/.test(time || '')) return res.status(400).json({ error: 'bad_datetime' });
-
-    const service = await one(db, 'SELECT * FROM services WHERE id=$1 AND active=1', [Number(service_id)]);
-    const staff = await one(db, 'SELECT * FROM staff WHERE id=$1 AND active=1', [Number(staff_id)]);
-    if (!service || !staff) return res.status(404).json({ error: 'not_found' });
-
-    const [hh, mm] = time.split(':').map(Number);
-    const startMin = hh * 60 + mm;
-    const endMin = startMin + service.duration_min;
-
-    // Transaction: re-check the slot inside the same transaction so two
-    // concurrent requests can never take the same slot (double-booking safe).
-    const client = await db.connect();
     try {
-      await client.query('BEGIN');
-      if (await one(client, 'SELECT 1 FROM blocked_days WHERE date=$1', [date])) throw httpError(409, 'day_blocked');
-      const free = (await slotsFor(client, staff.id, service, date)).includes(startMin);
-      if (!free) throw httpError(409, 'slot_taken');
-      const code = 'MW-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-      await client.query(
-        `INSERT INTO bookings (code, service_id, staff_id, date, start_min, end_min, customer_name, customer_phone, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [code, service.id, staff.id, date, startMin, endMin, cleanName, cleanPhone, String(notes || '').slice(0, 500)]
-      );
-      await client.query('COMMIT');
-      res.status(201).json({ code, date, time, service: service.name, staff: staff.name, price: service.price });
+      res.status(201).json(await createBooking(db, req.body || {}));
     } catch (e) {
-      await client.query('ROLLBACK');
       if (e.httpStatus) return res.status(e.httpStatus).json({ error: e.code });
       throw e;
-    } finally {
-      client.release();
     }
   }));
 
@@ -104,22 +72,62 @@ export function publicRoutes(db) {
   return r;
 }
 
-function httpError(status, code) {
+export function httpError(status, code) {
   const e = new Error(code);
   e.httpStatus = status;
   e.code = code;
   return e;
 }
 
-function addDaysSafe(dateStr, n) {
+export function addDaysSafe(dateStr, n) {
   const d = new Date(dateStr + 'T00:00:00');
   d.setDate(d.getDate() + n);
   return todayStr(d);
 }
 
+// Validate and insert a booking inside a transaction (shared by the web form and the AI assistant).
+export async function createBooking(db, { service_id, staff_id, date, time, name, phone, notes }) {
+  const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').replace(/[\s-]/g, '');
+  if (cleanName.length < 2 || cleanName.length > 80) throw httpError(400, 'bad_name');
+  if (!/^\+?\d{8,15}$/.test(cleanPhone)) throw httpError(400, 'bad_phone');
+  if (!isValidDate(date || '') || !/^\d{2}:\d{2}$/.test(time || '')) throw httpError(400, 'bad_datetime');
+
+  const service = await one(db, 'SELECT * FROM services WHERE id=$1 AND active=1', [Number(service_id)]);
+  const staff = await one(db, 'SELECT * FROM staff WHERE id=$1 AND active=1', [Number(staff_id)]);
+  if (!service || !staff) throw httpError(404, 'not_found');
+
+  const [hh, mm] = time.split(':').map(Number);
+  const startMin = hh * 60 + mm;
+  const endMin = startMin + service.duration_min;
+
+  // Re-check the slot inside the same transaction so two concurrent requests
+  // can never take the same slot (double-booking safe).
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    if (await one(client, 'SELECT 1 FROM blocked_days WHERE date=$1', [date])) throw httpError(409, 'day_blocked');
+    const free = (await slotsFor(client, staff.id, service, date)).includes(startMin);
+    if (!free) throw httpError(409, 'slot_taken');
+    const code = 'MW-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    await client.query(
+      `INSERT INTO bookings (code, service_id, staff_id, date, start_min, end_min, customer_name, customer_phone, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [code, service.id, staff.id, date, startMin, endMin, cleanName, cleanPhone, String(notes || '').slice(0, 500)]
+    );
+    await client.query('COMMIT');
+    return { code, date, time, service: service.name, staff: staff.name, price: service.price };
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 // Free start times (minutes) for one staff member + service + date.
 // `qr` is the pool or a transaction client.
-async function slotsFor(qr, staffId, service, date) {
+export async function slotsFor(qr, staffId, service, date) {
   const hours = await one(qr, 'SELECT start_min, end_min FROM staff_hours WHERE staff_id=$1 AND weekday=$2', [staffId, weekdayOf(date)]);
   const taken = await all(qr,
     "SELECT start_min, end_min FROM bookings WHERE staff_id=$1 AND date=$2 AND status IN ('pending','confirmed')",

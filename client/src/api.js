@@ -23,6 +23,8 @@ export const api = {
   lookup: (code, phone) => req('/bookings/lookup', { method: 'POST', body: { code, phone } }),
   cancel: (code, phone) => req('/bookings/cancel', { method: 'POST', body: { code, phone } }),
 
+  assistant: (messages) => req('/assistant', { method: 'POST', body: { messages } }),
+
   login: (username, password) => req('/admin/login', { method: 'POST', body: { username, password } }),
   summary: (t) => req('/admin/summary', { token: t }),
   adminBookings: (t, date) => req(`/admin/bookings${date ? `?date=${date}` : ''}`, { token: t }),

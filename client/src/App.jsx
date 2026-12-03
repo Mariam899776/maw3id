@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Book from './pages/Book.jsx';
 import Manage from './pages/Manage.jsx';
 import Admin from './pages/Admin.jsx';
+import Assistant from './pages/Assistant.jsx';
 import { api } from './api.js';
 
 function useHashRoute() {
@@ -24,6 +25,9 @@ export default function App() {
   else if (hash.startsWith('#/manage')) page = <Manage />;
   else page = <Book business={business} />;
 
+  const isAdmin = hash.startsWith('#/admin');
+  if (isAdmin) return <div className="app-admin"><main>{page}</main></div>;
+
   return (
     <div className="app">
       <header className="topbar">
@@ -35,6 +39,7 @@ export default function App() {
         </nav>
       </header>
       <main>{page}</main>
+      <Assistant />
       <footer className="footer">{business?.phone ? `للتواصل: ${business.phone}` : ''}</footer>
     </div>
   );
