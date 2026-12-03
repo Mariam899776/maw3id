@@ -1,8 +1,14 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 import { createApp } from '../server/src/index.js';
 
-let server, base;
+// Integration tests run against a real Postgres database (Neon).
+// Set TEST_DATABASE_URL to a dedicated test database; all tables are dropped first.
+const TEST_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
+if (!TEST_URL) throw new Error('TEST_DATABASE_URL is required');
+
+let server, base, pool;
 
 // Next Sunday (always a working day in the seed: Sun-Thu 10:00-21:00)
 function nextSunday() {
@@ -12,12 +18,20 @@ function nextSunday() {
 }
 
 before(async () => {
-  const app = createApp(':memory:');
+  const cleaner = new pg.Pool({ connectionString: TEST_URL, ssl: { rejectUnauthorized: false } });
+  await cleaner.query('DROP TABLE IF EXISTS bookings, blocked_days, staff_hours, staff, services, settings CASCADE');
+  await cleaner.end();
+
+  const app = await createApp(TEST_URL);
   await new Promise((resolve) => { server = app.listen(0, resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
 
-after(() => server.close());
+after(async () => {
+  server.close();
+  await new Promise((r) => setTimeout(r, 100));
+  process.exit(0);
+});
 
 async function call(path, opts = {}) {
   const res = await fetch(base + path, {

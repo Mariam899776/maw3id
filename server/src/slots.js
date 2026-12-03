@@ -54,6 +54,12 @@ export function nowMinutes(now = new Date()) {
   return now.getHours() * 60 + now.getMinutes();
 }
 
+// "Now" in the business timezone (default Cairo), so day boundaries and
+// past-slot checks are correct even when the server runs in UTC.
+export function localNow(tz = process.env.BIZ_TZ || 'Africa/Cairo') {
+  return new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
+}
+
 export function addDays(dateStr, n) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d + n);

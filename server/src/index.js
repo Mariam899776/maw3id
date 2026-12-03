@@ -1,16 +1,16 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb } from './db.js';
+import { initDb } from './db.js';
 import { publicRoutes } from './routes-public.js';
 import { adminRoutes } from './routes-admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data', 'maw3id.db');
 
-export function createApp(dbPath = DB_PATH) {
-  const db = openDb(dbPath);
+export async function createApp(dbUrl = process.env.DATABASE_URL) {
+  if (!dbUrl) throw new Error('DATABASE_URL is required');
+  const db = await initDb(dbUrl);
   const app = express();
   app.use(express.json({ limit: '50kb' }));
   app.disable('x-powered-by');
@@ -24,7 +24,7 @@ export function createApp(dbPath = DB_PATH) {
   app.use('/api', publicRoutes(db));
   app.use('/api/admin', adminRoutes(db));
 
-  // Production: serve the built React app
+  // Production (non-Vercel): serve the built React app
   const dist = path.join(__dirname, '..', '..', 'dist');
   app.use(express.static(dist));
   app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
@@ -38,5 +38,7 @@ export function createApp(dbPath = DB_PATH) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  createApp().listen(PORT, () => console.log(`Maw3id running on http://localhost:${PORT}`));
+  createApp()
+    .then((app) => app.listen(PORT, () => console.log(`Maw3id running on http://localhost:${PORT}`)))
+    .catch((e) => { console.error(e); process.exit(1); });
 }
