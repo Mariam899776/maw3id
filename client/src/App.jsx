@@ -1,0 +1,41 @@
+import React, { useEffect, useState } from 'react';
+import Book from './pages/Book.jsx';
+import Manage from './pages/Manage.jsx';
+import Admin from './pages/Admin.jsx';
+import { api } from './api.js';
+
+function useHashRoute() {
+  const [hash, setHash] = useState(window.location.hash || '#/');
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash || '#/');
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+  }, []);
+  return hash;
+}
+
+export default function App() {
+  const hash = useHashRoute();
+  const [business, setBusiness] = useState(null);
+  useEffect(() => { api.business().then(setBusiness).catch(() => {}); }, []);
+
+  let page;
+  if (hash.startsWith('#/admin')) page = <Admin />;
+  else if (hash.startsWith('#/manage')) page = <Manage />;
+  else page = <Book business={business} />;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <a href="#/" className="brand">{business?.name || 'موعد'}</a>
+        <nav>
+          <a href="#/">حجز موعد</a>
+          <a href="#/manage">إدارة حجزي</a>
+          <a href="#/admin">الإدارة</a>
+        </nav>
+      </header>
+      <main>{page}</main>
+      <footer className="footer">{business?.phone ? `للتواصل: ${business.phone}` : ''}</footer>
+    </div>
+  );
+}

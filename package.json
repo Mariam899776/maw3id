@@ -1,0 +1,23 @@
+{
+  "name": "maw3id",
+  "version": "1.0.0",
+  "description": "Maw3id - appointment booking system for clinics and salons (React + Node.js + SQLite)",
+  "type": "module",
+  "main": "server/src/index.js",
+  "scripts": {
+    "dev": "node server/src/index.js",
+    "start": "NODE_ENV=production node server/src/index.js",
+    "build": "vite build",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}
